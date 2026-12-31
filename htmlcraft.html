@@ -1,0 +1,1457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>HTMLCraft</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: #0f172a;
+      font-family: 'Inter', sans-serif;
+    }
+    #game-canvas {
+      display: block; width: 100%; height: 100%;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      cursor: crosshair;
+    }
+    .glass {
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    .hotbar-slot {
+      transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+    }
+    .hotbar-slot.active {
+      transform: translateY(-4px) scale(1.06);
+      border-color: #f8fafc;
+      box-shadow: 0 0 0 2px rgba(248, 250, 252, 0.45), 0 8px 20px rgba(0,0,0,0.45);
+    }
+    #crosshair {
+      position: fixed; left: 50%; top: 50%;
+      width: 18px; height: 18px;
+      transform: translate(-50%, -50%);
+      pointer-events: none; z-index: 20;
+    }
+    #crosshair::before, #crosshair::after {
+      content: ''; position: absolute; background: rgba(255, 255, 255, 0.92);
+      box-shadow: 0 0 2px rgba(0, 0, 0, 0.85);
+    }
+    #crosshair::before { left: 8px; top: 2px; width: 2px; height: 14px; }
+    #crosshair::after  { top: 8px; left: 2px; width: 14px; height: 2px; }
+    .mc-btn {
+      background: linear-gradient(180deg, #9ca3af 0%, #6b7280 50%, #4b5563 100%);
+      border: 2px solid #1f2937;
+      box-shadow: inset 0 2px 0 rgba(255,255,255,0.45), inset 0 -3px 0 rgba(0,0,0,0.35), 0 6px 18px rgba(0,0,0,0.45);
+      text-shadow: 0 2px 0 rgba(0,0,0,0.75);
+      transition: transform 0.1s ease, filter 0.1s ease;
+    }
+    .mc-btn:hover {
+      filter: brightness(1.12);
+      transform: translateY(-1px);
+    }
+    .mc-btn:active {
+      transform: translateY(1px);
+    }
+    @keyframes logoFloat {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+    .logo-float {
+      animation: logoFloat 3.6s ease-in-out infinite;
+      filter: drop-shadow(0 12px 18px rgba(0,0,0,0.55));
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="crosshair"></div>
+
+  <!-- Top-Left Telemetry HUD -->
+  <div class="fixed top-3 left-3 z-30 glass rounded-xl px-3 py-2 text-[11px] text-slate-200 flex flex-col gap-0.5 shadow-lg pointer-events-none">
+    <div class="font-bold text-white tracking-tight">HTMLCraft <span class="text-emerald-300 font-semibold">• <span id="hud-fps">0</span> FPS</span></div>
+    <div>Seed: <span id="hud-seed" class="text-amber-300 font-semibold">-</span></div>
+    <div>Active: <span id="hud-active" class="text-sky-300 font-semibold">0</span> • Culled: <span id="hud-culled" class="text-slate-400">0</span> • Total: <span id="hud-total">0</span></div>
+  </div>
+
+  <!-- Start / Title Screen Overlay (Minecraft-style blurred live panorama) -->
+  <div id="start-overlay" class="fixed inset-0 z-40 flex flex-col items-center justify-between py-12 px-4 backdrop-blur-md bg-sky-900/20">
+    <!-- Top: HTMLCraft Stone Logo -->
+    <div class="logo-float mt-4 sm:mt-8 flex items-center justify-center select-none max-w-2xl w-full">
+      <svg viewBox="0 0 640 220" class="w-full h-auto max-w-[540px]" xmlns="http://www.w3.org/2000/svg" aria-label="HTMLCraft Logo">
+        <defs>
+          <linearGradient id="stoneFace" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#e5e7eb" />
+            <stop offset="55%" stop-color="#b8bcc2" />
+            <stop offset="100%" stop-color="#8b9099" />
+          </linearGradient>
+          <linearGradient id="stoneSide" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#52565c" />
+            <stop offset="100%" stop-color="#3f2d1c" />
+          </linearGradient>
+          <linearGradient id="bracketGlow" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#9ca3af" />
+            <stop offset="50%" stop-color="#4ade80" />
+            <stop offset="100%" stop-color="#4b5563" />
+          </linearGradient>
+        </defs>
+        <!-- Left & Right Code Brackets -->
+        <path d="M98 62 L46 112 L98 162 L116 144 L82 112 L116 80 Z" fill="url(#bracketGlow)" stroke="#1f2937" stroke-width="6" stroke-linejoin="round"/>
+        <path d="M542 62 L594 112 L542 162 L524 144 L558 112 L524 80 Z" fill="url(#bracketGlow)" stroke="#1f2937" stroke-width="6" stroke-linejoin="round"/>
+        <!-- 3D Extruded Shadow / Dirt Bottom -->
+        <g transform="translate(0, 14)" fill="url(#stoneSide)" stroke="#18181b" stroke-width="6" stroke-linejoin="round">
+          <text x="320" y="96" text-anchor="middle" font-family="'Inter', sans-serif" font-weight="900" font-size="88" letter-spacing="6">HTML</text>
+          <text x="320" y="176" text-anchor="middle" font-family="'Inter', sans-serif" font-weight="900" font-size="86" letter-spacing="5">CRAFT</text>
+        </g>
+        <!-- Stone Front Face -->
+        <g fill="url(#stoneFace)" stroke="#18181b" stroke-width="6" stroke-linejoin="round" paint-order="stroke">
+          <text x="320" y="96" text-anchor="middle" font-family="'Inter', sans-serif" font-weight="900" font-size="88" letter-spacing="6">HTML</text>
+          <text x="320" y="176" text-anchor="middle" font-family="'Inter', sans-serif" font-weight="900" font-size="86" letter-spacing="5">CRAFT</text>
+        </g>
+        <!-- Creeper Face inside the 'A' of CRAFT -->
+        <g fill="#18181b" opacity="0.92">
+          <rect x="295" y="138" width="9" height="9" />
+          <rect x="311" y="138" width="9" height="9" />
+          <rect x="303" y="147" width="9" height="10" />
+          <rect x="299" y="153" width="17" height="6" />
+          <rect x="299" y="157" width="5" height="6" />
+          <rect x="311" y="157" width="5" height="6" />
+        </g>
+      </svg>
+    </div>
+
+    <!-- Center: Classic Play Button -->
+    <div class="flex flex-col items-center gap-3 w-full max-w-xs mb-6">
+      <button id="btn-play" class="mc-btn w-full py-3.5 px-6 rounded-md text-white font-extrabold text-lg tracking-wider uppercase cursor-pointer">
+        Play
+      </button>
+      <div class="text-[11px] font-semibold text-white/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)] tracking-wide">
+        1024×1024 Seeded World • Caves • Rivers • Trees
+      </div>
+    </div>
+
+    <!-- Bottom: Subtle Controls Strip -->
+    <div class="glass rounded-full px-4 py-1.5 text-[11px] text-slate-200/95 flex flex-wrap justify-center gap-x-4 gap-y-1 shadow-lg">
+      <span><strong>WASD</strong> Move</span>
+      <span><strong>Space</strong> Jump / Swim</span>
+      <span><strong>L/R Click</strong> Break / Place</span>
+      <span><strong>E</strong> Inventory</span>
+      <span><strong>L</strong> Graphics</span>
+    </div>
+  </div>
+
+  <!-- Top-Right Action Buttons -->
+  <div class="fixed top-3 right-3 z-30 flex items-center gap-2">
+    <button id="btn-graphics" class="glass hover:bg-slate-800/80 text-white text-xs font-semibold px-3 py-2 rounded-xl shadow-lg transition cursor-pointer">
+      Graphics (L)
+    </button>
+    <button id="btn-reset" class="glass hover:bg-slate-800/80 text-white text-xs font-semibold px-3 py-2 rounded-xl shadow-lg transition cursor-pointer">
+      New World
+    </button>
+  </div>
+
+  <!-- Bottom Hotbar (5 Selectable Blocks) -->
+  <div class="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 glass rounded-2xl p-2 flex items-center gap-2 shadow-2xl">
+    <button class="hotbar-slot active w-14 h-14 rounded-xl border-2 border-slate-500/60 bg-slate-900/70 flex flex-col items-center justify-center gap-1 cursor-pointer" data-block="1">
+      <div class="w-6 h-6 rounded-md border border-white/25" style="background: linear-gradient(135deg, #8b5e34, #654321);"></div>
+      <span class="text-[10px] font-semibold text-slate-200 leading-none">1 Dirt</span>
+    </button>
+    <button class="hotbar-slot w-14 h-14 rounded-xl border-2 border-slate-500/60 bg-slate-900/70 flex flex-col items-center justify-center gap-1 cursor-pointer" data-block="2">
+      <div class="w-6 h-6 rounded-md border border-white/25" style="background: linear-gradient(135deg, #9ca3af, #6b7280);"></div>
+      <span class="text-[10px] font-semibold text-slate-200 leading-none">2 Cobble</span>
+    </button>
+    <button class="hotbar-slot w-14 h-14 rounded-xl border-2 border-slate-500/60 bg-slate-900/70 flex flex-col items-center justify-center gap-1 cursor-pointer" data-block="3">
+      <div class="w-6 h-6 rounded-md border border-white/25" style="background: linear-gradient(135deg, #4b5563, #1f2937);"></div>
+      <span class="text-[10px] font-semibold text-slate-200 leading-none">3 Slate</span>
+    </button>
+    <button class="hotbar-slot w-14 h-14 rounded-xl border-2 border-slate-500/60 bg-slate-900/70 flex flex-col items-center justify-center gap-1 cursor-pointer" data-block="4">
+      <div class="w-6 h-6 rounded-md border border-white/25" style="background: linear-gradient(135deg, #38bdf8, #1d4ed8);"></div>
+      <span class="text-[10px] font-semibold text-slate-200 leading-none">4 Water</span>
+    </button>
+    <button class="hotbar-slot w-14 h-14 rounded-xl border-2 border-slate-500/60 bg-slate-900/70 flex flex-col items-center justify-center gap-1 cursor-pointer" data-block="5">
+      <div class="w-6 h-6 rounded-md border border-white/25" style="background: linear-gradient(135deg, #fb923c, #ea580c);"></div>
+      <span class="text-[10px] font-semibold text-slate-200 leading-none">5 Lava</span>
+    </button>
+  </div>
+
+  <!-- Graphics Settings Menu (Toggle with L) -->
+  <div id="graphics-menu" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+    <div class="glass w-full max-w-md rounded-2xl p-5 text-white shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h2 class="text-lg font-extrabold tracking-tight">Graphics Settings</h2>
+          <p class="text-[11px] text-slate-300">Auto-tuned for your device. Press <kbd class="px-1.5 py-0.5 bg-white/15 rounded">L</kbd> to close.</p>
+        </div>
+        <button id="btn-close-graphics" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center font-bold cursor-pointer">✕</button>
+      </div>
+
+      <div class="space-y-3.5 text-sm">
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="font-semibold text-slate-200">Render Distance</span>
+            <span id="val-render-dist" class="text-sky-300 font-bold">34 blocks</span>
+          </div>
+          <input id="opt-render-dist" type="range" min="16" max="72" step="2" value="34" class="w-full accent-sky-400 cursor-pointer" />
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="font-semibold text-slate-200">Simulation / Culling Distance</span>
+            <span id="val-sim-dist" class="text-emerald-300 font-bold">30 blocks</span>
+          </div>
+          <input id="opt-sim-dist" type="range" min="14" max="64" step="2" value="30" class="w-full accent-emerald-400 cursor-pointer" />
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="font-semibold text-slate-200">Resolution Scale</span>
+            <span id="val-res" class="text-amber-300 font-bold">200p</span>
+          </div>
+          <input id="opt-res" type="range" min="100" max="320" step="20" value="200" class="w-full accent-amber-400 cursor-pointer" />
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="font-semibold text-slate-200">FPS Cap</span>
+            <span id="val-fps-cap" class="text-purple-300 font-bold">60 FPS</span>
+          </div>
+          <input id="opt-fps-cap" type="range" min="30" max="240" step="10" value="60" class="w-full accent-purple-400 cursor-pointer" />
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 pt-1">
+          <label class="flex items-center gap-2 bg-white/5 hover:bg-white/10 rounded-xl px-2.5 py-2 text-xs cursor-pointer">
+            <input id="opt-vsync" type="checkbox" checked class="accent-sky-400" />
+            <span>VSync</span>
+          </label>
+          <label class="flex items-center gap-2 bg-white/5 hover:bg-white/10 rounded-xl px-2.5 py-2 text-xs cursor-pointer">
+            <input id="opt-shadows" type="checkbox" checked class="accent-amber-400" />
+            <span>Shadows</span>
+          </label>
+          <label class="flex items-center gap-2 bg-white/5 hover:bg-white/10 rounded-xl px-2.5 py-2 text-xs cursor-pointer">
+            <input id="opt-autojump" type="checkbox" class="accent-emerald-400" />
+            <span>Auto-Jump</span>
+          </label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Inventory Menu (Open with E, Close with ESC) -->
+  <div id="inventory-menu" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+    <div class="glass w-full max-w-md rounded-2xl p-5 text-white shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h2 class="text-lg font-extrabold tracking-tight">Inventory</h2>
+          <p class="text-[11px] text-slate-300">Click a block to equip it. Press <kbd class="px-1.5 py-0.5 bg-white/15 rounded">ESC</kbd> to close.</p>
+        </div>
+        <button id="btn-close-inventory" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center font-bold cursor-pointer">✕</button>
+      </div>
+      <div id="inventory-grid" class="grid grid-cols-4 gap-2.5"></div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      // ============================================================
+      // 1. WORLD CONSTANTS & PALETTE
+      // ============================================================
+      // Block IDs: 0 = air, 1..5 = selectable blocks, 6 = grass platform, 7 = oak log, 8 = leaves
+      const WORLD_X = 1024;
+      const Y_MIN = -64;
+      const Y_MAX = 15;
+      const Y_OFFSET = -Y_MIN; // +64 offset so world y=-64 maps to array index 0
+      const WORLD_Y = Y_MAX - Y_MIN + 1; // 80 total vertical blocks (-64 to 15)
+      const WORLD_Z = 1024;
+      const TOTAL_CELLS = WORLD_X * WORLD_Y * WORLD_Z;
+      const WATER_LEVEL = 4;
+      const PALETTE = {
+        1: { name: 'Dirt',        r: 134, g: 92,  b: 54,  spec: 0.06, emissive: 0 },
+        2: { name: 'Cobblestone', r: 130, g: 135, b: 142, spec: 0.14, emissive: 0 },
+        3: { name: 'Deepslate',   r: 62,  g: 66,  b: 74,  spec: 0.22, emissive: 0 },
+        4: { name: 'Water',       r: 36,  g: 128, b: 235, spec: 0.65, emissive: 0.05 },
+        5: { name: 'Lava',        r: 249, g: 115, b: 22,  spec: 0.18, emissive: 0.95 },
+        6: { name: 'Grass',       r: 72,  g: 162, b: 68,  spec: 0.05, emissive: 0 },
+        7: { name: 'Oak Log',     r: 92,  g: 68,  b: 40,  spec: 0.04, emissive: 0 },
+        8: { name: 'Leaves',      r: 42,  g: 112, b: 36,  spec: 0.04, emissive: 0 }
+      };
+
+      const SUN_LEN = Math.hypot(0.55, 0.78, 0.30);
+      const SUN_X = 0.55 / SUN_LEN;
+      const SUN_Y = 0.78 / SUN_LEN;
+      const SUN_Z = 0.30 / SUN_LEN;
+
+      const idx = (x, y, z) => x + z * WORLD_X + (y + Y_OFFSET) * WORLD_X * WORLD_Z;
+      const inBounds = (x, y, z) => x >= 0 && x < WORLD_X && y >= Y_MIN && y <= Y_MAX && z >= 0 && z < WORLD_Z;
+
+      const isFluid = (b) => b === 4 || b === 5;
+      const isSolid = (b) => b !== 0 && !isFluid(b);
+
+      // ============================================================
+      // 2. PROCEDURAL 16x16 PIXEL-ART TEXTURES
+      // ============================================================
+      function hash2(x, y, seed = 0) {
+        let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 1442695041);
+        n = (n ^ (n >>> 13)) >>> 0;
+        n = Math.imul(n, 1274126177) >>> 0;
+        return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+      }
+
+      function createTex(fn) {
+        const arr = new Uint8ClampedArray(16 * 16 * 4);
+        for (let y = 0; y < 16; y++) {
+          for (let x = 0; x < 16; x++) {
+            const [r, g, b, e] = fn(x, y);
+            const i = (y * 16 + x) * 4;
+            arr[i] = Math.max(0, Math.min(255, r));
+            arr[i + 1] = Math.max(0, Math.min(255, g));
+            arr[i + 2] = Math.max(0, Math.min(255, b));
+            arr[i + 3] = Math.max(0, Math.min(255, e || 0));
+          }
+        }
+        return arr;
+      }
+
+      const TEXTURES = {};
+
+      TEXTURES.dirt = createTex((x, y) => {
+        const h = hash2(x, y, 17);
+        const s = (h - 0.5) * 32;
+        const pebble = hash2(x >> 1, y >> 1, 29) > 0.85 ? -18 : 0;
+        return [128 + s + pebble, 88 + s * 0.72 + pebble * 0.7, 50 + s * 0.45 + pebble * 0.5, 0];
+      });
+
+      TEXTURES.cobble = createTex((x, y) => {
+        const bx = (x >> 2), by = (y >> 2);
+        const mortar = (x % 4 === 0 || y % 4 === 0) ? -28 : 0;
+        const cell = (hash2(bx, by, 53) - 0.5) * 34;
+        const grain = (hash2(x, y, 61) - 0.5) * 18;
+        const v = 132 + cell + grain + mortar;
+        return [v, v + 3, v + 6, 0];
+      });
+
+      TEXTURES.deepslate = createTex((x, y) => {
+        const band = ((y % 4 === 0) ? -14 : 0) + ((x % 8 === 0 && (y >> 2) % 2 === 0) ? -12 : 0);
+        const h = (hash2(x, y, 89) - 0.5) * 18;
+        const v = 64 + band + h;
+        return [v, v + 3, v + 9, 0];
+      });
+
+      TEXTURES.water = createTex((x, y) => {
+        const wave = Math.sin(x * 0.8 + y * 0.5) * 14 + Math.cos(x * 0.4 - y * 0.9) * 10;
+        const h = hash2(x, y, 101);
+        const foam = h > 0.92 ? 42 : 0;
+        return [28 + wave * 0.4 + foam, 118 + wave + foam, 224 + wave * 0.8 + foam, 10];
+      });
+
+      TEXTURES.lava = createTex((x, y) => {
+        const n = Math.sin(x * 0.65) * Math.cos(y * 0.65);
+        const h = hash2(x, y, 113);
+        if (n + h * 0.5 > 0.78) return [255, 228, 92, 230];
+        if (n + h * 0.5 > 0.35) return [249, 128, 22, 180];
+        return [168, 42, 12, 110];
+      });
+
+      TEXTURES.grassTop = createTex((x, y) => {
+        const h = (hash2(x, y, 127) - 0.5) * 30;
+        return [70 + h * 0.7, 162 + h, 62 + h * 0.6, 0];
+      });
+
+      TEXTURES.grassSide = createTex((x, y) => {
+        const drop = 3 + ((hash2(x, 0, 131) * 3) | 0);
+        const h = hash2(x, y, 139);
+        if (y < drop) {
+          const g = y === drop - 1 ? -14 : 6;
+          return [66 + g, 156 + g, 58 + g, 0];
+        }
+        const shade = (h - 0.5) * 26;
+        return [128 + shade, 86 + shade * 0.72, 50 + shade * 0.48, 0];
+      });
+
+      TEXTURES.oakBark = createTex((x, y) => {
+        const h = hash2(x, y, 401);
+        const ridge = (x % 3 === 0) ? -16 : (x % 3 === 1 ? 8 : 0);
+        const groove = hash2(x >> 1, y >> 2, 419) > 0.7 ? -12 : 0;
+        const base = 78 + ridge + groove + (h - 0.5) * 14;
+        return [base, base * 0.74, base * 0.45, 0];
+      });
+
+      TEXTURES.oakTop = createTex((x, y) => {
+        const d = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5));
+        const h = hash2(x, y, 431);
+        if (d > 6.2) return [72 + (h - 0.5) * 14, 52 + (h - 0.5) * 10, 32 + (h - 0.5) * 8, 0];
+        const ring = Math.floor(d) % 2 === 0 ? 14 : -10;
+        return [168 + ring + (h - 0.5) * 12, 132 + ring * 0.8 + (h - 0.5) * 10, 82 + ring * 0.6 + (h - 0.5) * 8, 0];
+      });
+
+      TEXTURES.leaves = createTex((x, y) => {
+        const h = hash2(x, y, 503);
+        if (h < 0.22) return [18, 46, 16, 0];
+        if (h < 0.55) return [36, 88, 28, 0];
+        if (h < 0.85) return [56, 128, 38, 0];
+        return [78, 156, 48, 0];
+      });
+
+      // ============================================================
+      // 3. HARDWARE AUTO-DETECT & GRAPHICS STATE
+      // ============================================================
+      function detectHardwareProfile() {
+        const cores = navigator.hardwareConcurrency || 4;
+        const mem = navigator.deviceMemory || 4;
+        const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || window.innerWidth < 768;
+
+        if (isMobile || cores <= 4 || mem <= 4) {
+          return { renderDistance: 24, simDistance: 22, resHeight: 160, fpsCap: 60, vsync: true, shadows: false, autoJump: true };
+        } else if (cores >= 8 && mem >= 8) {
+          return { renderDistance: 46, simDistance: 40, resHeight: 240, fpsCap: 60, vsync: true, shadows: true, autoJump: false };
+        }
+        return { renderDistance: 34, simDistance: 30, resHeight: 200, fpsCap: 60, vsync: true, shadows: true, autoJump: false };
+      }
+
+      const graphics = detectHardwareProfile();
+
+      // ============================================================
+      // 4. WORLD STORAGE, TERRAIN & SYMMETRICAL OAK TREES
+      // ============================================================
+      const storedWorld = new Uint8Array(TOTAL_CELLS);
+      const activeWorld = new Uint8Array(TOTAL_CELLS);
+      const fluidLevel = new Uint8Array(TOTAL_CELLS); // 0 = source, 1..MAX_FLUID_DIST = flowing
+      const fluidSources = new Set(); // encoded idx of placed source blocks
+      const MAX_FLUID_DIST = 3; // 7x7 diamond spread
+
+      const groundHeights = new Uint8Array(WORLD_X * WORLD_Z);
+      let worldSeed = Math.floor(Math.random() * 2147483647);
+
+      function terrainNoise(x, z) {
+        const xi = Math.floor(x), zi = Math.floor(z);
+        const xf = x - xi, zf = z - zi;
+        const u = xf * xf * (3 - 2 * xf);
+        const v = zf * zf * (3 - 2 * zf);
+        const n00 = hash2(xi, zi, worldSeed);
+        const n10 = hash2(xi + 1, zi, worldSeed);
+        const n01 = hash2(xi, zi + 1, worldSeed);
+        const n11 = hash2(xi + 1, zi + 1, worldSeed);
+        return (n00 * (1 - u) + n10 * u) * (1 - v) + (n01 * (1 - u) + n11 * u) * v;
+      }
+
+      function placeOakTree(tx, groundY, tz) {
+        const trunkTop = groundY + 4;
+        if (trunkTop + 2 > Y_MAX) return;
+
+        for (let y = groundY + 1; y <= trunkTop; y++) {
+          storedWorld[idx(tx, y, tz)] = 7;
+        }
+
+        for (let ly = trunkTop - 1; ly <= trunkTop; ly++) {
+          for (let dz = -2; dz <= 2; dz++) {
+            for (let dx = -2; dx <= 2; dx++) {
+              if (Math.abs(dx) === 2 && Math.abs(dz) === 2) continue;
+              const nx = tx + dx, nz = tz + dz;
+              if (nx < 0 || nx >= WORLD_X || nz < 0 || nz >= WORLD_Z) continue;
+              if (storedWorld[idx(nx, ly, nz)] === 0) storedWorld[idx(nx, ly, nz)] = 8;
+            }
+          }
+        }
+
+        for (let dz = -1; dz <= 1; dz++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const nx = tx + dx, nz = tz + dz;
+            if (nx < 0 || nx >= WORLD_X || nz < 0 || nz >= WORLD_Z) continue;
+            if (storedWorld[idx(nx, trunkTop + 1, nz)] === 0) storedWorld[idx(nx, trunkTop + 1, nz)] = 8;
+          }
+        }
+
+        const cross = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]];
+        for (let c = 0; c < cross.length; c++) {
+          const nx = tx + cross[c][0], nz = tz + cross[c][1];
+          if (nx < 0 || nx >= WORLD_X || nz < 0 || nz >= WORLD_Z) continue;
+          if (storedWorld[idx(nx, trunkTop + 2, nz)] === 0) storedWorld[idx(nx, trunkTop + 2, nz)] = 8;
+        }
+      }
+
+      function resetWorld(newSeed) {
+        if (typeof newSeed === 'number') {
+          worldSeed = newSeed | 0;
+        } else {
+          worldSeed = Math.floor(Math.random() * 2147483647);
+        }
+        const seedEl = document.getElementById('hud-seed');
+        if (seedEl) seedEl.textContent = worldSeed;
+
+        storedWorld.fill(0);
+        fluidLevel.fill(255);
+        fluidSources.clear();
+
+        for (let z = 0; z < WORLD_Z; z++) {
+          for (let x = 0; x < WORLD_X; x++) {
+            // Winding river channel using ridged noise
+            const rn = Math.abs(terrainNoise(x * 0.014, z * 0.014) - 0.5);
+            const isRiver = rn < 0.042;
+            const riverDepth = isRiver ? Math.max(1, Math.round((0.042 - rn) / 0.042 * 3)) : 0;
+
+            const n = terrainNoise(x * 0.032, z * 0.032) * 0.65 + terrainNoise(x * 0.09, z * 0.09) * 0.35;
+            let h = Math.max(2, Math.min(11, Math.floor(3 + n * 7.5)));
+            if (isRiver) h = Math.max(1, WATER_LEVEL - riverDepth);
+
+            groundHeights[x + z * WORLD_X] = h;
+
+            for (let y = Y_MIN; y <= h; y++) {
+              const i = idx(x, y, z);
+              if (y === Y_MIN) {
+                storedWorld[i] = 3; // Unbreakable Deepslate bedrock floor at y = -64
+              } else if (y < 0) {
+                storedWorld[i] = 3; // Deep underground Deepslate (y = -63 to -1)
+              } else if (y === h) {
+                storedWorld[i] = isRiver ? 1 : 6; // Dirt riverbed, grass on land
+              } else if (y >= h - 1) {
+                storedWorld[i] = 1; // Subsurface dirt
+              } else {
+                storedWorld[i] = 2; // Cobblestone underground
+              }
+            }
+
+            // Fill winding rivers with flat water up to WATER_LEVEL
+            if (isRiver && h < WATER_LEVEL) {
+              for (let y = h + 1; y <= WATER_LEVEL; y++) {
+                const wIdx = idx(x, y, z);
+                storedWorld[wIdx] = 4;
+                fluidLevel[wIdx] = 0;
+              }
+            }
+          }
+        }
+
+        // Carve underground caves with 3D-like layered noise tunnels down to y = -63
+        for (let z = 1; z < WORLD_Z - 1; z++) {
+          for (let x = 1; x < WORLD_X - 1; x++) {
+            const gh = groundHeights[x + z * WORLD_X];
+            if (gh < 5) continue; // Keep rivers & low shores intact
+            for (let y = Y_MIN + 1; y <= gh - 2; y++) {
+              const c1 = terrainNoise(x * 0.08 + y * 0.21, z * 0.08 - y * 0.17);
+              const c2 = terrainNoise(x * 0.11 - y * 0.19, z * 0.11 + y * 0.23);
+              if (c1 > 0.62 && c2 > 0.56) {
+                storedWorld[idx(x, y, z)] = 0;
+              }
+            }
+          }
+        }
+
+        // Scatter symmetrical oak trees on dry grassy land
+        for (let z = 6; z < WORLD_Z - 6; z += 7) {
+          for (let x = 6; x < WORLD_X - 6; x += 7) {
+            if (Math.hypot(x - WORLD_X * 0.5, z - WORLD_Z * 0.5) < 8) continue;
+            if (hash2(x, z, worldSeed ^ 777) > 0.72) {
+              const ox = x + ((hash2(x, z, worldSeed ^ 787) * 3) | 0) - 1;
+              const oz = z + ((hash2(x, z, worldSeed ^ 797) * 3) | 0) - 1;
+              if (ox >= 4 && ox < WORLD_X - 4 && oz >= 4 && oz < WORLD_Z - 4) {
+                const gh = groundHeights[ox + oz * WORLD_X];
+                if (storedWorld[idx(ox, gh, oz)] === 6) {
+                  placeOakTree(ox, gh, oz);
+                }
+              }
+            }
+          }
+        }
+      }
+
+      resetWorld();
+
+      // ============================================================
+      // 5. UNIFIED FLUID SIMULATION (WATER & LAVA)
+      // ============================================================
+      function recomputeFluidsFromSources() {
+        // Clear all non-source, non-river flowing fluid blocks
+        for (let i = 0; i < TOTAL_CELLS; i++) {
+          if (isFluid(storedWorld[i]) && !fluidSources.has(i)) {
+            const y = Math.floor(i / (WORLD_X * WORLD_Z)) - Y_OFFSET;
+            const rem = i % (WORLD_X * WORLD_Z);
+            const z = Math.floor(rem / WORLD_X);
+            const x = rem % WORLD_X;
+            const isNaturalRiver = (storedWorld[i] === 4 && y <= WATER_LEVEL && groundHeights[x + z * WORLD_X] < WATER_LEVEL);
+            if (!isNaturalRiver) {
+              storedWorld[i] = 0;
+              fluidLevel[i] = 255;
+            }
+          }
+        }
+
+        const queue = [];
+        for (const sIdx of fluidSources) {
+          const b = storedWorld[sIdx];
+          if (!isFluid(b)) {
+            fluidSources.delete(sIdx);
+            continue;
+          }
+          fluidLevel[sIdx] = 0;
+          const y = Math.floor(sIdx / (WORLD_X * WORLD_Z)) - Y_OFFSET;
+          const rem = sIdx % (WORLD_X * WORLD_Z);
+          const z = Math.floor(rem / WORLD_X);
+          const x = rem % WORLD_X;
+          queue.push([x, y, z, b, 0]);
+        }
+
+        // Seed river water blocks near the player that border air so rivers flow into dug trenches & caves
+        const simR = graphics.simDistance + 4;
+        const rMinX = Math.max(0, Math.floor(player.x - simR));
+        const rMaxX = Math.min(WORLD_X - 1, Math.ceil(player.x + simR));
+        const rMinZ = Math.max(0, Math.floor(player.z - simR));
+        const rMaxZ = Math.min(WORLD_Z - 1, Math.ceil(player.z + simR));
+        for (let z = rMinZ; z <= rMaxZ; z++) {
+          for (let x = rMinX; x <= rMaxX; x++) {
+            const gh = groundHeights[x + z * WORLD_X];
+            if (gh >= WATER_LEVEL) continue;
+            for (let y = gh + 1; y <= WATER_LEVEL; y++) {
+              const rIdx = idx(x, y, z);
+              if (storedWorld[rIdx] !== 4 || fluidSources.has(rIdx)) continue;
+              const openEdge =
+                (y > Y_MIN && storedWorld[idx(x, y - 1, z)] === 0) ||
+                (x + 1 < WORLD_X && storedWorld[idx(x + 1, y, z)] === 0) ||
+                (x - 1 >= 0 && storedWorld[idx(x - 1, y, z)] === 0) ||
+                (z + 1 < WORLD_Z && storedWorld[idx(x, y, z + 1)] === 0) ||
+                (z - 1 >= 0 && storedWorld[idx(x, y, z - 1)] === 0);
+              if (openEdge) {
+                fluidLevel[rIdx] = 0;
+                queue.push([x, y, z, 4, 0]);
+              }
+            }
+          }
+        }
+
+        const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+        let head = 0;
+        while (head < queue.length) {
+          const [x, y, z, b, lvl] = queue[head++];
+
+          // Fall straight down cliffs first
+          if (y > Y_MIN) {
+            const dIdx = idx(x, y - 1, z);
+            if (storedWorld[dIdx] === 0) {
+              storedWorld[dIdx] = b;
+              fluidLevel[dIdx] = 0;
+              queue.push([x, y - 1, z, b, 0]);
+              continue;
+            } else if (storedWorld[dIdx] === b && !fluidSources.has(dIdx) && fluidLevel[dIdx] > 0) {
+              fluidLevel[dIdx] = 0;
+              queue.push([x, y - 1, z, b, 0]);
+              continue;
+            }
+          }
+
+          if (lvl >= MAX_FLUID_DIST) continue;
+          const nextLvl = lvl + 1;
+          for (let i = 0; i < 4; i++) {
+            const nx = x + dirs[i][0];
+            const nz = z + dirs[i][1];
+            if (nx < 0 || nx >= WORLD_X || nz < 0 || nz >= WORLD_Z) continue;
+            const nIdx = idx(nx, y, nz);
+            if (storedWorld[nIdx] === 0) {
+              storedWorld[nIdx] = b;
+              fluidLevel[nIdx] = nextLvl;
+              queue.push([nx, y, nz, b, nextLvl]);
+            } else if (storedWorld[nIdx] === b && !fluidSources.has(nIdx) && fluidLevel[nIdx] > nextLvl) {
+              fluidLevel[nIdx] = nextLvl;
+              queue.push([nx, y, nz, b, nextLvl]);
+            }
+          }
+        }
+      }
+
+      // ============================================================
+      // 6. PLAYER, INPUT & PHYSICS
+      // ============================================================
+      const spawnX = Math.floor(WORLD_X * 0.5);
+      const spawnZ = Math.floor(WORLD_Z * 0.5);
+      const spawnGround = groundHeights[spawnX + spawnZ * WORLD_X];
+
+      const player = {
+        x: spawnX + 0.5,
+        y: spawnGround + 2.65,
+        z: spawnZ + 0.5,
+        vy: 0,
+        yaw: 0,
+        pitch: -0.14,
+        onGround: true,
+        selectedBlock: 1
+      };
+
+      const keys = {};
+      let started = false;
+      let isLocked = false;
+      let menuOpen = false;
+      let inventoryOpen = false;
+      let animTime = 0;
+
+      const canvas = document.getElementById('game-canvas');
+      const ctx = canvas.getContext('2d', { alpha: false });
+      const offCanvas = document.createElement('canvas');
+      const offCtx = offCanvas.getContext('2d', { alpha: false });
+      let imgData = null;
+
+      function resizeCanvas() {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        canvas.width = w;
+        canvas.height = h;
+        const aspect = w / Math.max(1, h);
+        const rh = graphics.resHeight;
+        const rw = Math.max(120, Math.round(rh * aspect));
+        if (offCanvas.width !== rw || offCanvas.height !== rh) {
+          offCanvas.width = rw;
+          offCanvas.height = rh;
+          imgData = offCtx.createImageData(rw, rh);
+        }
+      }
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // ============================================================
+      // 7. FRUSTUM CULLING (INCLUDES BASEPLATE/TERRAIN)
+      // ============================================================
+      let activeCount = 0;
+      let totalSolidCount = 0;
+
+      function getCameraBasis() {
+        const cp = Math.cos(player.pitch), sp = Math.sin(player.pitch);
+        const cy = Math.cos(player.yaw), sy = Math.sin(player.yaw);
+        const fx = sy * cp, fy = sp, fz = cy * cp;
+        const rx = cy, ry = 0, rz = -sy;
+        const ux = -sy * sp, uy = cp, uz = -cy * sp;
+        return { fx, fy, fz, rx, ry, rz, ux, uy, uz };
+      }
+
+      function updateActiveCulledWorld(basis) {
+        activeWorld.fill(0);
+        const simDist = graphics.simDistance;
+        const simDistSq = simDist * simDist;
+        const minX = Math.max(0, Math.floor(player.x - simDist));
+        const maxX = Math.min(WORLD_X - 1, Math.ceil(player.x + simDist));
+        const minZ = Math.max(0, Math.floor(player.z - simDist));
+        const maxZ = Math.min(WORLD_Z - 1, Math.ceil(player.z + simDist));
+
+        let active = 0;
+        let total = 0;
+        const px = player.x, py = player.y, pz = player.z;
+        const fx = basis.fx, fy = basis.fy, fz = basis.fz;
+
+        const minY = Math.max(Y_MIN, Math.floor(player.y - simDist));
+        const maxY = Math.min(Y_MAX, Math.ceil(player.y + simDist));
+        for (let y = minY; y <= maxY; y++) {
+          const dy = y + 0.5 - py;
+          const dySq = dy * dy;
+          const yOff = (y + Y_OFFSET) * WORLD_X * WORLD_Z;
+          for (let z = minZ; z <= maxZ; z++) {
+            const dz = z + 0.5 - pz;
+            const dzSq = dz * dz;
+            const yzOff = yOff + z * WORLD_X;
+            const dotBase = dy * fy + dz * fz;
+            for (let x = minX; x <= maxX; x++) {
+              const i = yzOff + x;
+              const b = storedWorld[i];
+              if (b === 0) continue;
+              total++;
+              const dx = x + 0.5 - px;
+              const distSq = dx * dx + dySq + dzSq;
+              if (distSq > simDistSq) continue;
+              // Keep blocks right under/around player feet, cull behind camera otherwise
+              if (distSq < 12.25 || (dx * fx + dotBase) > -1.2) {
+                activeWorld[i] = b;
+                active++;
+              }
+            }
+          }
+        }
+        activeCount = active;
+        totalSolidCount = total;
+      }
+
+      // ============================================================
+      // 8. SHARED-VERTEX FLUID HEIGHTS & DDA RAYCASTER
+      // ============================================================
+      function fluidBaseHeight(lvl) {
+        if (lvl <= 0) return 1.0;
+        if (lvl >= MAX_FLUID_DIST) return 0.14;
+        return 1.0 - (lvl / (MAX_FLUID_DIST + 0.35)) * 0.86;
+      }
+
+      function getFluidCornerHeight(cx, y, cz, fluidType) {
+        let sum = 0;
+        let count = 0;
+        let maxH = 0;
+        let touchesSource = false;
+
+        for (let dz = -1; dz <= 0; dz++) {
+          for (let dx = -1; dx <= 0; dx++) {
+            const bx = cx + dx;
+            const bz = cz + dz;
+            if (bx < 0 || bx >= WORLD_X || bz < 0 || bz >= WORLD_Z) continue;
+            const bIdx = idx(bx, y, bz);
+            const b = activeWorld[bIdx];
+            if (b === fluidType) {
+              // If fluid has matching fluid above it, lock full height for seamless waterfall
+              if (y + 1 <= Y_MAX && activeWorld[idx(bx, y + 1, bz)] === fluidType) {
+                return 1.0;
+              }
+              const lvl = fluidLevel[bIdx];
+              if (lvl === 0) touchesSource = true;
+              const h = fluidBaseHeight(lvl);
+              sum += h;
+              count++;
+              if (h > maxH) maxH = h;
+            }
+          }
+        }
+        if (touchesSource) return 1.0;
+        if (count === 0) return 0.12;
+        return (sum / count) * 0.65 + maxH * 0.35;
+      }
+
+      function sampleFluidTopHeight(wx, y, wz, fluidType) {
+        const x0 = Math.floor(wx);
+        const z0 = Math.floor(wz);
+        const fx = wx - x0;
+        const fz = wz - z0;
+        if (y + 1 <= Y_MAX && activeWorld[idx(x0, y + 1, z0)] === fluidType) return 1.0;
+        const h00 = getFluidCornerHeight(x0, y, z0, fluidType);
+        const h10 = getFluidCornerHeight(x0 + 1, y, z0, fluidType);
+        const h01 = getFluidCornerHeight(x0, y, z0 + 1, fluidType);
+        const h11 = getFluidCornerHeight(x0 + 1, y, z0 + 1, fluidType);
+        return (h00 * (1 - fx) + h10 * fx) * (1 - fz) + (h01 * (1 - fx) + h11 * fx) * fz;
+      }
+
+      function castRay(ox, oy, oz, dx, dy, dz, maxDist) {
+        let x = Math.floor(ox), y = Math.floor(oy), z = Math.floor(oz);
+        const stepX = dx > 0 ? 1 : (dx < 0 ? -1 : 0);
+        const stepY = dy > 0 ? 1 : (dy < 0 ? -1 : 0);
+        const stepZ = dz > 0 ? 1 : (dz < 0 ? -1 : 0);
+
+        const tDeltaX = stepX !== 0 ? Math.abs(1 / dx) : 1e30;
+        const tDeltaY = stepY !== 0 ? Math.abs(1 / dy) : 1e30;
+        const tDeltaZ = stepZ !== 0 ? Math.abs(1 / dz) : 1e30;
+
+        let tMaxX = stepX > 0 ? (x + 1 - ox) * tDeltaX : (stepX < 0 ? (ox - x) * tDeltaX : 1e30);
+        let tMaxY = stepY > 0 ? (y + 1 - oy) * tDeltaY : (stepY < 0 ? (oy - y) * tDeltaY : 1e30);
+        let tMaxZ = stepZ > 0 ? (z + 1 - oz) * tDeltaZ : (stepZ < 0 ? (oz - z) * tDeltaZ : 1e30);
+
+        let dist = 0;
+        let nx = 0, ny = 0, nz = 0;
+
+        for (let step = 0; step < 96; step++) {
+          if (dist > maxDist) break;
+          if (inBounds(x, y, z)) {
+            const b = activeWorld[idx(x, y, z)];
+            if (b !== 0) {
+              let hx = ox + dx * dist;
+              let hy = oy + dy * dist;
+              let hz = oz + dz * dist;
+
+              if (isFluid(b)) {
+                const topH = sampleFluidTopHeight(hx, y, hz, b);
+                if (hy - y > topH) {
+                  // Ray passed over the sloped fluid surface; check if it slopes down into the cell
+                  const stepT = Math.min(tMaxX, tMaxY, tMaxZ);
+                  const ex = ox + dx * stepT;
+                  const ey = oy + dy * stepT;
+                  const ez = oz + dz * stepT;
+                  const endTopH = sampleFluidTopHeight(ex, y, ez, b);
+                  if (ey - y <= endTopH) {
+                    const midT = (dist + stepT) * 0.5;
+                    dist = midT;
+                    hx = ox + dx * dist;
+                    hy = y + sampleFluidTopHeight(hx, y, oz + dz * dist, b);
+                    hz = oz + dz * dist;
+                    return { hit: true, block: b, x, y, z, dist, nx: 0, ny: 1, nz: 0, hx, hy, hz };
+                  }
+                } else {
+                  return { hit: true, block: b, x, y, z, dist, nx, ny, nz, hx, hy, hz };
+                }
+              } else {
+                return { hit: true, block: b, x, y, z, dist, nx, ny, nz, hx, hy, hz };
+              }
+            }
+          }
+
+          if (tMaxX < tMaxY) {
+            if (tMaxX < tMaxZ) {
+              dist = tMaxX; tMaxX += tDeltaX; x += stepX;
+              nx = -stepX; ny = 0; nz = 0;
+            } else {
+              dist = tMaxZ; tMaxZ += tDeltaZ; z += stepZ;
+              nx = 0; ny = 0; nz = -stepZ;
+            }
+          } else {
+            if (tMaxY < tMaxZ) {
+              dist = tMaxY; tMaxY += tDeltaY; y += stepY;
+              nx = 0; ny = -stepY; nz = 0;
+            } else {
+              dist = tMaxZ; tMaxZ += tDeltaZ; z += stepZ;
+              nx = 0; ny = 0; nz = -stepZ;
+            }
+          }
+        }
+        return { hit: false };
+      }
+
+      // ============================================================
+      // 9. BLOCK PLACEMENT & REMOVAL
+      // ============================================================
+      let targetHit = { hit: false };
+
+      function handleBlockAction(isPlace) {
+        if (!targetHit.hit) return;
+        if (!isPlace) {
+          const i = idx(targetHit.x, targetHit.y, targetHit.z);
+          if (targetHit.y === Y_MIN) return; // Protect bedrock floor at y=-64
+          const prev = storedWorld[i];
+          storedWorld[i] = 0;
+          if (fluidSources.has(i)) fluidSources.delete(i);
+          if (isFluid(prev) || fluidSources.size > 0) recomputeFluidsFromSources();
+          return;
+        }
+
+        const px = targetHit.x + targetHit.nx;
+        const py = targetHit.y + targetHit.ny;
+        const pz = targetHit.z + targetHit.nz;
+        if (!inBounds(px, py, pz)) return;
+
+        const sel = player.selectedBlock;
+        // Prevent stacking fluid on top of same fluid
+        if (isFluid(sel) && py > Y_MIN && storedWorld[idx(px, py - 1, pz)] === sel) return;
+
+        const pIdx = idx(px, py, pz);
+        // Prevent solid block overlapping player
+        if (isSolid(sel)) {
+          if (
+            player.x + 0.3 > px && player.x - 0.3 < px + 1 &&
+            player.z + 0.3 > pz && player.z - 0.3 < pz + 1 &&
+            player.y > py && player.y - 1.65 < py + 1
+          ) return;
+        }
+
+        if (fluidSources.has(pIdx)) fluidSources.delete(pIdx);
+        storedWorld[pIdx] = sel;
+        if (isFluid(sel)) {
+          fluidSources.add(pIdx);
+          fluidLevel[pIdx] = 0;
+        }
+        recomputeFluidsFromSources();
+      }
+
+      // ============================================================
+      // 10. PLAYER PHYSICS (COLLISION, AUTO-JUMP & SWIMMING)
+      // ============================================================
+      function isSolidAt(x, y, z) {
+        const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+        if (!inBounds(ix, iy, iz)) return false;
+        return isSolid(storedWorld[idx(ix, iy, iz)]);
+      }
+
+      function isInFluid(x, y, z) {
+        const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+        if (!inBounds(ix, iy, iz)) return false;
+        return isFluid(storedWorld[idx(ix, iy, iz)]);
+      }
+
+      function collidesAt(nx, ny, nz) {
+        const r = 0.28;
+        const feetY = ny - 1.6;
+        const headY = ny - 0.1;
+        const pts = [
+          [nx - r, nz - r], [nx + r, nz - r],
+          [nx - r, nz + r], [nx + r, nz + r]
+        ];
+        for (const [px, pz] of pts) {
+          if (isSolidAt(px, feetY + 0.05, pz)) return true;
+          if (isSolidAt(px, feetY + 0.9, pz)) return true;
+          if (isSolidAt(px, headY, pz)) return true;
+        }
+        return false;
+      }
+
+      function updatePhysics(dt) {
+        const turnSpeed = 2.0;
+        if (keys['ArrowLeft'] || keys['KeyQ']) player.yaw -= turnSpeed * dt;
+        if (keys['ArrowRight']) player.yaw += turnSpeed * dt;
+        if (keys['ArrowUp']) player.pitch = Math.min(1.42, player.pitch + 1.5 * dt);
+        if (keys['ArrowDown']) player.pitch = Math.max(-1.42, player.pitch - 1.5 * dt);
+
+        const cy = Math.cos(player.yaw), sy = Math.sin(player.yaw);
+        let mx = 0, mz = 0;
+        if (keys['KeyW']) { mx += sy; mz += cy; }
+        if (keys['KeyS']) { mx -= sy; mz -= cy; }
+        if (keys['KeyA']) { mx -= cy; mz += sy; }
+        if (keys['KeyD']) { mx += cy; mz -= sy; }
+
+        const mLen = Math.hypot(mx, mz);
+        const isSprinting = !!(keys['ShiftLeft'] || keys['ShiftRight']);
+        const speed = isSprinting ? 7.8 : 4.8;
+        const inWater = isInFluid(player.x, player.y - 1.0, player.z) || isInFluid(player.x, player.y - 0.3, player.z);
+
+        let movedDist = 0;
+        if (mLen > 0) {
+          mx = (mx / mLen) * speed * dt;
+          mz = (mz / mLen) * speed * dt;
+
+          const nx = Math.max(0.5, Math.min(WORLD_X - 0.5, player.x + mx));
+          if (!collidesAt(nx, player.y, player.z)) {
+            movedDist += Math.abs(nx - player.x);
+            player.x = nx;
+          } else if (graphics.autoJump && player.onGround && !collidesAt(nx, player.y + 1.05, player.z)) {
+            player.vy = 6.9;
+            player.onGround = false;
+          }
+
+          const nz = Math.max(0.5, Math.min(WORLD_Z - 0.5, player.z + mz));
+          if (!collidesAt(player.x, player.y, nz)) {
+            movedDist += Math.abs(nz - player.z);
+            player.z = nz;
+          } else if (graphics.autoJump && player.onGround && !collidesAt(player.x, player.y + 1.05, nz)) {
+            player.vy = 6.9;
+            player.onGround = false;
+          }
+        }
+
+        // Play footstep sound while walking/sprinting on solid ground
+        if (player.onGround && !inWater && movedDist > 0.001) {
+          stepTimer += dt * (isSprinting ? 1.45 : 1.0);
+          if (stepTimer >= 0.38) {
+            stepTimer = 0;
+            playFootstepSound(isSprinting);
+          }
+        } else {
+          stepTimer = 0.25;
+        }
+
+        if (inWater) {
+          if (keys['Space']) player.vy = 4.2;
+          else player.vy = Math.max(-2.2, player.vy - 6.0 * dt);
+        } else {
+          if (keys['Space'] && player.onGround) {
+            player.vy = 7.4;
+            player.onGround = false;
+          }
+          player.vy -= 19.5 * dt;
+        }
+
+        const ny = player.y + player.vy * dt;
+        if (!collidesAt(player.x, ny, player.z)) {
+          player.y = Math.max(Y_MIN + 1.65, ny);
+          player.onGround = false;
+        } else {
+          if (player.vy < 0) player.onGround = true;
+          player.vy = 0;
+        }
+      }
+
+      // ============================================================
+      // 11. RENDER FRAME
+      // ============================================================
+      function renderFrame() {
+        const basis = getCameraBasis();
+        updateActiveCulledWorld(basis);
+
+        const rw = offCanvas.width;
+        const rh = offCanvas.height;
+        const data = imgData.data;
+        const maxDist = graphics.renderDistance;
+        const fogStart = maxDist * 0.55;
+        const aspect = rw / rh;
+        const fovScale = 0.85;
+
+        // Center crosshair target ray
+        targetHit = castRay(player.x, player.y, player.z, basis.fx, basis.fy, basis.fz, 7.5);
+        const hasTarget = targetHit.hit;
+        const tx = targetHit.x, ty = targetHit.y, tz = targetHit.z;
+
+        const waterScroll = (animTime * 2.2) | 0;
+        const lavaScroll = (animTime * 1.1) | 0;
+
+        for (let py = 0; py < rh; py++) {
+          const sy = (1 - (py + 0.5) / rh * 2) * fovScale;
+          const rowOff = py * rw * 4;
+          for (let px = 0; px < rw; px++) {
+            const sx = ((px + 0.5) / rw * 2 - 1) * aspect * fovScale;
+            let rdx = basis.fx + basis.rx * sx + basis.ux * sy;
+            let rdy = basis.fy + basis.ry * sx + basis.uy * sy;
+            let rdz = basis.fz + basis.rz * sx + basis.uz * sy;
+            const rLen = Math.hypot(rdx, rdy, rdz);
+            rdx /= rLen; rdy /= rLen; rdz /= rLen;
+
+            const hit = castRay(player.x, player.y, player.z, rdx, rdy, rdz, maxDist);
+            const pIdx = rowOff + px * 4;
+
+            if (!hit.hit) {
+              // Sky gradient
+              const t = Math.max(0, Math.min(1, rdy * 0.5 + 0.5));
+              data[pIdx]     = 112 + (1 - t) * 76;
+              data[pIdx + 1] = 172 + (1 - t) * 48;
+              data[pIdx + 2] = 242;
+              data[pIdx + 3] = 255;
+              continue;
+            }
+
+            const block = hit.block;
+            const mat = PALETTE[block] || PALETTE[1];
+            const nx = hit.nx, ny = hit.ny, nz = hit.nz;
+
+            // Sample procedural 16x16 texture
+            let u = 0, v = 0;
+            if (Math.abs(ny) > 0.5) {
+              u = hit.hx - Math.floor(hit.hx);
+              v = hit.hz - Math.floor(hit.hz);
+            } else if (Math.abs(nx) > 0.5) {
+              u = hit.hz - Math.floor(hit.hz);
+              v = 1 - (hit.hy - Math.floor(hit.hy));
+            } else {
+              u = hit.hx - Math.floor(hit.hx);
+              v = 1 - (hit.hy - Math.floor(hit.hy));
+            }
+
+            let tex = TEXTURES.dirt;
+            let iu = (u * 16) & 15;
+            let iv = (v * 16) & 15;
+
+            if (block === 2) tex = TEXTURES.cobble;
+            else if (block === 3) tex = TEXTURES.deepslate;
+            else if (block === 4) { tex = TEXTURES.water; iu = (iu + waterScroll) & 15; iv = (iv + (waterScroll >> 1)) & 15; }
+            else if (block === 5) { tex = TEXTURES.lava; iu = (iu + lavaScroll) & 15; iv = (iv + lavaScroll) & 15; }
+            else if (block === 6) tex = ny > 0 ? TEXTURES.grassTop : TEXTURES.grassSide;
+            else if (block === 7) tex = Math.abs(ny) > 0.5 ? TEXTURES.oakTop : TEXTURES.oakBark;
+            else if (block === 8) tex = TEXTURES.leaves;
+
+            const ti = (iv * 16 + iu) * 4;
+            let cr = tex[ti], cg = tex[ti + 1], cb = tex[ti + 2];
+            const em = tex[ti + 3] / 255;
+
+            // Directional diffuse lighting
+            const diff = Math.max(0, nx * SUN_X + ny * SUN_Y + nz * SUN_Z);
+            let light = 0.42 + diff * 0.58;
+
+            // Optional shadow ray
+            if (graphics.shadows && em < 0.5 && diff > 0.05) {
+              const sh = castRay(
+                hit.hx + nx * 0.02, hit.hy + ny * 0.02, hit.hz + nz * 0.02,
+                SUN_X, SUN_Y, SUN_Z, 18
+              );
+              if (sh.hit && !isFluid(sh.block)) light *= 0.56;
+            }
+
+            // Simple edge highlight on crosshair-targeted block
+            if (hasTarget && hit.x === tx && hit.y === ty && hit.z === tz) {
+              const edge = Math.min(u, 1 - u, v, 1 - v);
+              if (edge < 0.055) { cr = 255; cg = 255; cb = 255; light = 1; }
+            }
+
+            // Specular
+            let spec = 0;
+            if (mat.spec > 0.1 && diff > 0) {
+              const hx = SUN_X - rdx, hy = SUN_Y - rdy, hz = SUN_Z - rdz;
+              const hLen = Math.hypot(hx, hy, hz) || 1;
+              const ndh = Math.max(0, (nx * hx + ny * hy + nz * hz) / hLen);
+              spec = Math.pow(ndh, 24) * mat.spec * 180;
+            }
+
+            let fr = cr * Math.max(light, em) + spec;
+            let fg = cg * Math.max(light, em) + spec;
+            let fb = cb * Math.max(light, em) + spec;
+
+            // Horizon fog
+            if (hit.dist > fogStart) {
+              const fog = Math.min(1, (hit.dist - fogStart) / Math.max(1, maxDist - fogStart));
+              fr = fr * (1 - fog) + 150 * fog;
+              fg = fg * (1 - fog) + 196 * fog;
+              fb = fb * (1 - fog) + 242 * fog;
+            }
+
+            data[pIdx]     = Math.max(0, Math.min(255, fr));
+            data[pIdx + 1] = Math.max(0, Math.min(255, fg));
+            data[pIdx + 2] = Math.max(0, Math.min(255, fb));
+            data[pIdx + 3] = 255;
+          }
+        }
+
+        offCtx.putImageData(imgData, 0, 0);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(offCanvas, 0, 0, canvas.width, canvas.height);
+      }
+
+      // ============================================================
+      // 12. UI CONTROLS, HOTBAR & GRAPHICS MENU (L)
+      // ============================================================
+      const startOverlay = document.getElementById('start-overlay');
+      const btnPlay = document.getElementById('btn-play');
+      const btnReset = document.getElementById('btn-reset');
+      const btnGraphics = document.getElementById('btn-graphics');
+      const btnCloseGraphics = document.getElementById('btn-close-graphics');
+      const graphicsMenu = document.getElementById('graphics-menu');
+      const inventoryMenu = document.getElementById('inventory-menu');
+      const btnCloseInventory = document.getElementById('btn-close-inventory');
+      const inventoryGrid = document.getElementById('inventory-grid');
+
+      // Footstep Audio Engine (Web Audio API)
+      let audioCtx = null;
+      let stepTimer = 0;
+
+      function ensureAudio() {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+      }
+
+      function playFootstepSound(isSprinting) {
+        if (!audioCtx) return;
+        const now = audioCtx.currentTime;
+        // Short crunch burst mimicking grass/dirt footstep
+        const dur = isSprinting ? 0.075 : 0.095;
+        const bufferSize = Math.floor(audioCtx.sampleRate * dur);
+        const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          const env = Math.pow(1 - i / bufferSize, 1.8);
+          data[i] = (Math.random() * 2 - 1) * env;
+        }
+
+        const src = audioCtx.createBufferSource();
+        src.buffer = buffer;
+
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'bandpass';
+        // Slight pitch variation per step
+        filter.frequency.setValueAtTime((isSprinting ? 950 : 750) + Math.random() * 350, now);
+        filter.Q.setValueAtTime(1.1, now);
+
+        const gain = audioCtx.createGain();
+        gain.gain.setValueAtTime(isSprinting ? 0.22 : 0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(audioCtx.destination);
+        src.start(now);
+      }
+
+      const hudFps = document.getElementById('hud-fps');
+      const hudActive = document.getElementById('hud-active');
+      const hudCulled = document.getElementById('hud-culled');
+      const hudTotal = document.getElementById('hud-total');
+      const hotbarSlots = document.querySelectorAll('.hotbar-slot');
+
+      function selectHotbar(id) {
+        player.selectedBlock = id;
+        hotbarSlots.forEach(s => s.classList.toggle('active', Number(s.dataset.block) === id));
+      }
+      hotbarSlots.forEach(slot => {
+        slot.addEventListener('click', () => selectHotbar(Number(slot.dataset.block)));
+      });
+
+      function toggleGraphicsMenu(forceState) {
+        menuOpen = typeof forceState === 'boolean' ? forceState : !menuOpen;
+        graphicsMenu.classList.toggle('hidden', !menuOpen);
+        if (menuOpen && document.pointerLockElement === canvas) {
+          document.exitPointerLock();
+        }
+      }
+
+      btnPlay.addEventListener('click', () => {
+        started = true;
+        startOverlay.classList.add('hidden');
+        ensureAudio();
+        try { canvas.requestPointerLock(); } catch (err) {}
+      });
+
+      btnReset.addEventListener('click', () => {
+        resetWorld();
+        const sx = Math.floor(WORLD_X * 0.5), sz = Math.floor(WORLD_Z * 0.5);
+        player.x = sx + 0.5;
+        player.z = sz + 0.5;
+        player.y = groundHeights[sx + sz * WORLD_X] + 2.65;
+        player.vy = 0;
+      });
+
+      btnGraphics.addEventListener('click', () => toggleGraphicsMenu(true));
+      btnCloseGraphics.addEventListener('click', () => toggleGraphicsMenu(false));
+
+      document.addEventListener('pointerlockchange', () => {
+        isLocked = (document.pointerLockElement === canvas);
+      });
+
+      const INVENTORY_ITEMS = [
+        { id: 1, name: 'Dirt',        bg: 'linear-gradient(135deg, #8b5e34, #654321)' },
+        { id: 2, name: 'Cobble',      bg: 'linear-gradient(135deg, #9ca3af, #6b7280)' },
+        { id: 3, name: 'Deepslate',   bg: 'linear-gradient(135deg, #4b5563, #1f2937)' },
+        { id: 4, name: 'Water',       bg: 'linear-gradient(135deg, #38bdf8, #1d4ed8)' },
+        { id: 5, name: 'Lava',        bg: 'linear-gradient(135deg, #fb923c, #ea580c)' },
+        { id: 6, name: 'Grass',       bg: 'linear-gradient(135deg, #4ade80, #15803d)' },
+        { id: 7, name: 'Oak Log',     bg: 'linear-gradient(135deg, #78552b, #4a3319)' },
+        { id: 8, name: 'Leaves',      bg: 'linear-gradient(135deg, #22c55e, #14532d)' }
+      ];
+
+      function renderInventory() {
+        inventoryGrid.innerHTML = '';
+        for (const item of INVENTORY_ITEMS) {
+          const btn = document.createElement('button');
+          const active = player.selectedBlock === item.id;
+          btn.className = `flex flex-col items-center justify-center gap-1.5 p-3 rounded-xl border-2 transition cursor-pointer ${
+            active
+              ? 'border-white bg-white/15 shadow-lg'
+              : 'border-white/15 bg-slate-900/60 hover:bg-slate-800/80'
+          }`;
+          btn.innerHTML = `
+            <div class="w-9 h-9 rounded-lg border border-white/25" style="background:${item.bg}"></div>
+            <span class="text-[11px] font-semibold text-slate-200">${item.name}</span>
+          `;
+          btn.addEventListener('click', () => {
+            selectHotbar(item.id);
+            renderInventory();
+          });
+          inventoryGrid.appendChild(btn);
+        }
+      }
+
+      function setInventoryOpen(open) {
+        inventoryOpen = open;
+        inventoryMenu.classList.toggle('hidden', !open);
+        if (open) {
+          renderInventory();
+          if (document.pointerLockElement === canvas) {
+            document.exitPointerLock();
+          }
+        }
+      }
+
+      btnCloseInventory.addEventListener('click', () => setInventoryOpen(false));
+      canvas.addEventListener('mousedown', (e) => {
+        if (!started || menuOpen || inventoryOpen) return;
+        if (!isLocked) {
+          try { canvas.requestPointerLock(); } catch (err) {}
+        }
+        if (e.button === 0) handleBlockAction(false);
+        else if (e.button === 2) handleBlockAction(true);
+      });
+      canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      window.addEventListener('mousemove', (e) => {
+        if (!started || menuOpen || inventoryOpen || !isLocked) return;
+        player.yaw += e.movementX * 0.0024;
+        player.pitch = Math.max(-1.42, Math.min(1.42, player.pitch - e.movementY * 0.0024));
+      });
+
+      window.addEventListener('keydown', (e) => {
+        keys[e.code] = true;
+        if (e.code === 'KeyE' && !menuOpen && started && !inventoryOpen) {
+          setInventoryOpen(true);
+          return;
+        }
+        if (e.code === 'Escape' && inventoryOpen) {
+          setInventoryOpen(false);
+          return;
+        }
+        if (e.code === 'KeyL' && !inventoryOpen) toggleGraphicsMenu();
+        if (e.code === 'Digit1') selectHotbar(1);
+        if (e.code === 'Digit2') selectHotbar(2);
+        if (e.code === 'Digit3') selectHotbar(3);
+        if (e.code === 'Digit4') selectHotbar(4);
+        if (e.code === 'Digit5') selectHotbar(5);
+      });
+      window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+      // Wire Graphics Settings controls
+      const optRenderDist = document.getElementById('opt-render-dist');
+      const valRenderDist = document.getElementById('val-render-dist');
+      const optSimDist = document.getElementById('opt-sim-dist');
+      const valSimDist = document.getElementById('val-sim-dist');
+      const optRes = document.getElementById('opt-res');
+      const valRes = document.getElementById('val-res');
+      const optFpsCap = document.getElementById('opt-fps-cap');
+      const valFpsCap = document.getElementById('val-fps-cap');
+      const optVsync = document.getElementById('opt-vsync');
+      const optShadows = document.getElementById('opt-shadows');
+      const optAutoJump = document.getElementById('opt-autojump');
+
+      optRenderDist.value = graphics.renderDistance;
+      valRenderDist.textContent = `${graphics.renderDistance} blocks`;
+      optSimDist.value = graphics.simDistance;
+      valSimDist.textContent = `${graphics.simDistance} blocks`;
+      optRes.value = graphics.resHeight;
+      valRes.textContent = `${graphics.resHeight}p`;
+      optFpsCap.value = graphics.fpsCap;
+      valFpsCap.textContent = `${graphics.fpsCap} FPS`;
+      optVsync.checked = graphics.vsync;
+      optShadows.checked = graphics.shadows;
+      optAutoJump.checked = graphics.autoJump;
+
+      optRenderDist.addEventListener('input', () => {
+        graphics.renderDistance = Number(optRenderDist.value);
+        valRenderDist.textContent = `${graphics.renderDistance} blocks`;
+      });
+      optSimDist.addEventListener('input', () => {
+        graphics.simDistance = Number(optSimDist.value);
+        valSimDist.textContent = `${graphics.simDistance} blocks`;
+      });
+      optRes.addEventListener('input', () => {
+        graphics.resHeight = Number(optRes.value);
+        valRes.textContent = `${graphics.resHeight}p`;
+        resizeCanvas();
+      });
+      optFpsCap.addEventListener('input', () => {
+        graphics.fpsCap = Number(optFpsCap.value);
+        valFpsCap.textContent = `${graphics.fpsCap} FPS`;
+      });
+      optVsync.addEventListener('change', () => { graphics.vsync = optVsync.checked; });
+      optShadows.addEventListener('change', () => { graphics.shadows = optShadows.checked; });
+      optAutoJump.addEventListener('change', () => { graphics.autoJump = optAutoJump.checked; });
+
+      // ============================================================
+      // 13. MAIN LOOP (WITH FPS CAP & HUD TELEMETRY)
+      // ============================================================
+      let lastTime = performance.now();
+      let fpsTimer = 0;
+      let frameCount = 0;
+
+      function loop(now) {
+        requestAnimationFrame(loop);
+        const minFrameMs = 1000 / Math.max(10, graphics.fpsCap);
+        const elapsed = now - lastTime;
+        if (!graphics.vsync && elapsed < minFrameMs) return;
+
+        const dt = Math.min(0.05, elapsed / 1000);
+        lastTime = now;
+        animTime += dt;
+
+        if (!started) {
+          // Gentle panoramic camera pan for the live blurred title screen background
+          player.yaw += dt * 0.08;
+          player.pitch = 0.06 + Math.sin(animTime * 0.25) * 0.04;
+        } else if (!menuOpen && !inventoryOpen) {
+          updatePhysics(dt);
+        }
+        renderFrame();
+
+        frameCount++;
+        fpsTimer += dt;
+        if (fpsTimer >= 0.4) {
+          hudFps.textContent = Math.round(frameCount / fpsTimer);
+          hudActive.textContent = activeCount;
+          hudCulled.textContent = Math.max(0, totalSolidCount - activeCount);
+          hudTotal.textContent = totalSolidCount;
+          frameCount = 0;
+          fpsTimer = 0;
+        }
+      }
+
+      window.onload = () => {
+        resizeCanvas();
+        requestAnimationFrame(loop);
+      };
+    })();
+  </script>
+</body>
+</html>
